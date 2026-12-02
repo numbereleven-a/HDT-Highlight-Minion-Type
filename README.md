@@ -1,11 +1,13 @@
 # HDT Highlight Minion Type
 
-> [!WARNING]
-> **Hearthstone Deck Tracker (HDT) is ending plugin support on November 30, 2026.**
+[**Русская версия**](README.ru.md)
+
+> [!IMPORTANT]
+> **Hearthstone Deck Tracker (HDT) ended official plugin support on November 30, 2026.**
 >
-> Starting on that date, HDT will no longer load installed plugins or allow new plugins to be installed.
+> Because HDT 1.61+ no longer loads plugins on its own, this plugin now works together with **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader)** (portable launcher for Windows x64, no admin rights required).
 >
-> [Read HearthSim’s official announcement](https://help.hearthsim.net/en/articles/18470784-what-s-changing-about-plugins-in-hdt)
+> [Download HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader/releases/latest) · [Read HearthSim's official announcement](https://help.hearthsim.net/en/articles/18470784-what-s-changing-about-plugins-in-hdt)
 
 HDT Highlight Minion Type is a plugin for [Hearthstone Deck Tracker](https://github.com/HearthSim/Hearthstone-Deck-Tracker) that highlights Battlegrounds minions of selected types in Bob's Tavern during the shopping phase.
 
@@ -62,7 +64,7 @@ The available minion types and card positions depend on data exposed by the inst
 
 Open:
 
-`Options -> Tracker -> Plugins -> Highlight Minion Type -> Options`
+`PLUGINS -> Highlight Minion Type -> Options` (or `PLUGINS -> Manage Plugins... -> Highlight Minion Type -> Options`)
 
 Available settings include:
 
@@ -80,27 +82,15 @@ Available settings include:
 
 Use the `↻` button beside the installed version to check for a newer GitHub release. The check only runs when the button is pressed and does not download or install files automatically.
 
-## Installation
+## Installation (HDT 1.61+)
 
-Download the latest release from:
+Because official plugin support was removed from Hearthstone Deck Tracker on November 30, 2026, install and run this plugin together with **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader)**:
 
-https://github.com/numbereleven-a/HDT-Highlight-Minion-Type/releases/latest
-
-Then install it using one of the standard HDT plugin methods.
-
-### Drag and drop
-
-1. Open `Options -> Tracker -> Plugins`
-2. Drag the downloaded `.zip` or `.dll` into the plugins window
-3. Restart HDT
-4. Enable `Highlight Minion Type`
-
-### Manual install
-
-1. If you are updating from version 1.1 or earlier, remove the old `HDTHighlightMinionType.dll`
-2. Extract `HighlightMinionType.dll` from the release archive into `%appdata%\HearthstoneDeckTracker\Plugins`
-3. Restart HDT
-4. Enable `Highlight Minion Type` in `Options -> Tracker -> Plugins`
+1. Download the latest release from:
+   https://github.com/numbereleven-a/HDT-Highlight-Minion-Type/releases/latest
+2. If you are updating from version 1.1 or earlier, remove the old `HDTHighlightMinionType.dll`. Extract `HighlightMinionType.dll` into `%appdata%\HearthstoneDeckTracker\Plugins` (create the `Plugins` folder if it does not exist).
+3. Download and extract **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader/releases/latest)** into any convenient folder.
+4. Launch HDT via `HDT-Plugin-Loader.exe` and configure the plugin from the **`PLUGINS`** menu in HDT's top bar.
 
 If the plugin does not appear, right-click `HighlightMinionType.dll`, open `Properties`, and click `Unblock`.
 
