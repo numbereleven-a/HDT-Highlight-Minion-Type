@@ -13,7 +13,7 @@ namespace HDTHighlightMinionType
 		public bool IsRecovering { get; private set; }
 		public bool CanHighlight { get; private set; }
 
-		public bool Resolve(bool active, Guid? gameId, bool reportedCombat, bool shoppingTurnRestored, DateTime nowUtc)
+		public bool Resolve(bool active, Guid? gameId, bool reportedCombat, bool shoppingTurnRestored, DateTime nowUtc, bool reconnected = false)
 		{
 			CanHighlight = false;
 			if(!active)
@@ -29,7 +29,7 @@ namespace HDTHighlightMinionType
 
 			var shortGap = _lastActiveUtc != default && nowUtc - _lastActiveUtc <= ReconnectGap;
 			var gameChanged = _gameId.HasValue && gameId.HasValue && _gameId.Value != gameId.Value;
-			if(gameChanged && (_wasActive || shortGap)) IsRecovering = true;
+			if(reconnected || (gameChanged && (_wasActive || shortGap))) IsRecovering = true;
 			else if(!_wasActive && !shortGap) IsRecovering = false;
 
 			_wasActive = true;

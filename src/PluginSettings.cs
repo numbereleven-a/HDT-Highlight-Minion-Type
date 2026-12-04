@@ -37,8 +37,16 @@ namespace HDTHighlightMinionType
 			if(!Finite(BorderOpacity) || BorderOpacity < 0 || BorderOpacity > 1) BorderOpacity = 0.8;
 			if(!Finite(HighlightOpacity) || HighlightOpacity < 0 || HighlightOpacity > 1) HighlightOpacity = 0.8;
 			if(!Enum.IsDefined(typeof(HighlightStyle), HighlightStyle)) HighlightStyle = HighlightStyle.Combo;
-			try { System.Windows.Media.ColorConverter.ConvertFromString(GlowColor); }
-			catch { GlowColor = "#FF58D8FF"; }
+			if(string.IsNullOrWhiteSpace(GlowColor)) GlowColor = "#FF58D8FF";
+			else
+			{
+				try
+				{
+					if(System.Windows.Media.ColorConverter.ConvertFromString(GlowColor) is not System.Windows.Media.Color)
+						GlowColor = "#FF58D8FF";
+				}
+				catch { GlowColor = "#FF58D8FF"; }
+			}
 		}
 
 		public static PluginSettings Load() => LoadFrom(GetPath());
@@ -101,7 +109,6 @@ namespace HDTHighlightMinionType
 			if(SettingsVersion >= CurrentSettingsVersion) return false;
 			if(SettingsVersion < 1200) AlwaysHighlightAll = false;
 			if(SettingsVersion < 1300) HideOverlayDuringCombat = true;
-			if(SettingsVersion < 1400 && !Finite(BorderOpacity)) BorderOpacity = 0.8;
 			if(SettingsVersion < 1600) IgnoreSpells = true;
 			if(SettingsVersion < 1700) HideHighlightOnHover = false;
 			SettingsVersion = CurrentSettingsVersion;

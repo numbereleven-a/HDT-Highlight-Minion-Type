@@ -15,7 +15,7 @@ namespace HDTHighlightMinionType
 		private OverlayController? _overlay;
 		private SettingsWindow? _settingsWindow;
 		private MenuItem? _menuItem;
-		private bool _loaded;
+		private volatile bool _loaded;
 
 		public string Name => "Highlight Minion Type";
 		public string Description => "Highlights Battlegrounds minions shown in Bob's Tavern by type during shopping.";
@@ -27,10 +27,14 @@ namespace HDTHighlightMinionType
 		public void OnLoad()
 		{
 			_settings = PluginSettings.Load();
-			_session.Reset();
-			_phase.Reset();
-			_selection.Reset();
-			InvokeUi(() => { _overlay = new OverlayController(_settings, _selection); _overlay.Attach(); });
+			InvokeUi(() =>
+			{
+				_session.Reset();
+				_phase.Reset();
+				_selection.Reset();
+				_overlay = new OverlayController(_settings, _selection);
+				_overlay.Attach();
+			});
 			_loaded = true;
 			Diagnostics.Info("Loaded version " + PluginMetadata.DisplayVersion + ".");
 		}
@@ -38,12 +42,12 @@ namespace HDTHighlightMinionType
 		public void OnUnload()
 		{
 			_loaded = false;
-			_session.Reset();
-			_phase.Reset();
 			try
 			{
 				InvokeUi(() =>
 				{
+					_session.Reset();
+					_phase.Reset();
 					_settingsWindow?.Close(); _settingsWindow = null;
 					_overlay?.Detach(); _overlay = null;
 				});
@@ -91,7 +95,8 @@ namespace HDTHighlightMinionType
 			}
 			var wasRecovering = _phase.IsRecovering;
 			var resolvedCombat = _phase.Resolve(inBattlegrounds, game.CurrentGameStats?.GameId,
-				game.IsBattlegroundsCombatPhase, game.GameEntityTurnAtShoppingStart >= 0, now);
+				game.IsBattlegroundsCombatPhase, game.GameEntityTurnAtShoppingStart >= 0, now,
+				reconnected: sessionChange == BattlegroundsSessionChange.Reconnected);
 			var inCombat = inBattlegrounds && resolvedCombat;
 			if(!wasRecovering && _phase.IsRecovering)
 				Diagnostics.Info("Reconnect detected; preserving the last known " + (inCombat ? "combat" : "shopping") + " phase until HDT restores the current turn.");

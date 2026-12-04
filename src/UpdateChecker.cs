@@ -34,7 +34,7 @@ namespace HDTHighlightMinionType
 				if(await Task.WhenAny(responseTask, Task.Delay(RequestTimeout)).ConfigureAwait(false) != responseTask)
 				{
 					request.Abort();
-					try { await responseTask.ConfigureAwait(false); } catch { }
+					try { (await responseTask.ConfigureAwait(false))?.Dispose(); } catch { }
 					return new UpdateResult { Message = "Update check timed out. Please try again." };
 				}
 				using(var response = await responseTask.ConfigureAwait(false))
@@ -47,9 +47,14 @@ namespace HDTHighlightMinionType
 					return new UpdateResult { IsNewer = newer, Latest = latest, Message = newer ? "Version " + latest + " is available." : "You are up to date." };
 				}
 			}
-			catch(WebException ex) when((ex.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.NotFound)
+			catch(WebException ex)
 			{
-				return new UpdateResult { Message = "No GitHub release has been published yet." };
+				using(ex.Response)
+				{
+					if((ex.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.NotFound)
+						return new UpdateResult { Message = "No GitHub release has been published yet." };
+				}
+				return new UpdateResult { Message = "Update check failed: " + ex.Message };
 			}
 			catch(Exception ex) { return new UpdateResult { Message = "Update check failed: " + ex.Message }; }
 		}
@@ -64,7 +69,7 @@ namespace HDTHighlightMinionType
 				if(av != bv) return av.CompareTo(bv);
 			}
 			if(a.beta != b.beta) return a.beta ? -1 : 1;
-			return a.betaNumber.CompareTo(b.betaNumber);
+			return a.beta ? a.betaNumber.CompareTo(b.betaNumber) : 0;
 		}
 
 		private static (int[] numbers, bool beta, int betaNumber) Parse(string value)
@@ -75,11 +80,10 @@ namespace HDTHighlightMinionType
 			var values = new int[matches.Count];
 			for(var i = 0; i < matches.Count; i++) int.TryParse(matches[i].Value, out values[i]);
 			var suffix = core.Success ? normalized.Substring(core.Length) : normalized;
-			var beta = Regex.IsMatch(suffix, @"(?:^|[.\-_])(?:beta|b)(?:\d|[.\-_]|$)", RegexOptions.IgnoreCase)
-				|| Regex.IsMatch(suffix, @"^(?:beta|b)(?:\d|[.\-_]|$)", RegexOptions.IgnoreCase);
-			var betaMatch = Regex.Match(suffix, @"(?:beta|b)[.\-_]?(?<number>\d+)", RegexOptions.IgnoreCase);
+			var betaMatch = Regex.Match(suffix, @"(?:^|[.\-_])(?:beta|b)(?:[.\-_]?(?<number>\d+)(?:[.\-_]|$)|[.\-_]|$)", RegexOptions.IgnoreCase);
+			var beta = betaMatch.Success;
 			var betaNumber = 0;
-			if(betaMatch.Success) int.TryParse(betaMatch.Groups["number"].Value, out betaNumber);
+			if(beta && betaMatch.Groups["number"].Success) int.TryParse(betaMatch.Groups["number"].Value, out betaNumber);
 			return (values, beta, betaNumber);
 		}
 

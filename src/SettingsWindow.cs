@@ -198,7 +198,14 @@ namespace HDTHighlightMinionType
 
 		private void ApplyTypedColor()
 		{
-			try { ColorConverter.ConvertFromString(_colorText.Text); _settings.GlowColor = _colorText.Text; Changed(); }
+			try
+			{
+				if(string.IsNullOrWhiteSpace(_colorText.Text) || ColorConverter.ConvertFromString(_colorText.Text) is not Color)
+					throw new FormatException();
+				_settings.GlowColor = _colorText.Text.Trim();
+				_colorText.Text = _settings.GlowColor;
+				Changed();
+			}
 			catch { _colorText.Text = _settings.GlowColor; }
 			UpdateLabels();
 		}
@@ -236,7 +243,7 @@ namespace HDTHighlightMinionType
 			var dim = _settings.HighlightStyle == HighlightStyle.DimOthers || _settings.HighlightStyle == HighlightStyle.Combo;
 			var effectiveBorderOpacity = _settings.HighlightOpacity * _settings.BorderOpacity;
 			var previewColor = Color.FromArgb((byte)Math.Round(color.A * effectiveBorderOpacity), color.R, color.G, color.B);
-			_previewMatch.BorderBrush = glow ? new SolidColorBrush(previewColor) : Brushes.Transparent;
+			_previewMatch.BorderBrush = glow ? new SolidColorBrush(previewColor) : new SolidColorBrush(Color.FromRgb(118, 133, 153));
 			_previewMatch.BorderThickness = glow ? new Thickness(3) : new Thickness(1);
 			_previewMatch.Opacity = 1;
 			_previewMatch.Effect = glow ? new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 * effectiveBorderOpacity } : null;

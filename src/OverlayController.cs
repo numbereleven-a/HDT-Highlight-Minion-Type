@@ -42,6 +42,7 @@ namespace HDTHighlightMinionType
 		private bool _effectsEnabled;
 		private bool _shopHovered;
 		private bool _highlightLayerSuppressed;
+		private const string OpponentBoardFieldName = "OppBoardItemsControl";
 		private static readonly BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 		private static readonly object GeometryMemberSync = new object();
 		private static Type? _geometryOwnerType;
@@ -100,8 +101,8 @@ namespace HDTHighlightMinionType
 		public void Detach()
 		{
 			var canvas = _attachedCanvas ?? Core.OverlayCanvas;
-			_dragHandle.ReleaseMouseCapture();
 			_dragging = false;
+			_dragHandle.ReleaseMouseCapture();
 			OverlayExtensions.SetIsOverlayHitTestVisible(_panel, false);
 			if(canvas != null)
 			{
@@ -124,7 +125,7 @@ namespace HDTHighlightMinionType
 			_effectSignature = "";
 			UpdateHighlightLayer(DateTime.UtcNow);
 			RefreshButtons(force: string.IsNullOrEmpty(_raceSignature) || _lastShowNeutral != _settings.ShowNeutral);
-			_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ClampPosition));
+			_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ClampPosition()));
 		}
 
 		public void ResetPosition()
@@ -133,17 +134,19 @@ namespace HDTHighlightMinionType
 			_settings.Top = 80;
 			Canvas.SetLeft(_panel, _settings.Left);
 			Canvas.SetTop(_panel, _settings.Top);
-			ClampPosition();
+			ClampPosition(updateSettings: true);
 			_settings.Save();
 		}
 
 		public void ResetSelection()
 		{
 			InvalidateShop();
+			_nextRaceRefreshUtc = DateTime.MinValue;
 			_selection.Reset();
 			_effectSignature = "";
 			ClearEffects();
 			UpdateButtonStyles();
+			UpdateEffectsVisibility();
 		}
 
 		public void RefreshInteractivityRegistration()
@@ -170,10 +173,11 @@ namespace HDTHighlightMinionType
 			_buttons.IsEnabled = visible;
 			_buttons.Opacity = 1.0;
 			_buttons.ToolTip = null;
-			if(visible && effectsEnabled) RefreshMirrorShop(force: false);
+			if(visible) RefreshButtons(force: false);
+			if(visible && effectsEnabled && _selection.HasSelection) RefreshMirrorShop(force: false);
 			else InvalidateShop();
 			UpdateHighlightLayer(now);
-			_effects.Visibility = visible && effectsEnabled && _selection.HasSelection ? Visibility.Visible : Visibility.Collapsed;
+			UpdateEffectsVisibility();
 			if(!visible || !effectsEnabled)
 			{
 				ClearEffects();
@@ -181,7 +185,6 @@ namespace HDTHighlightMinionType
 				return;
 			}
 
-			RefreshButtons(force: false);
 			RefreshEffects();
 		}
 
@@ -199,6 +202,15 @@ namespace HDTHighlightMinionType
 			_typeButtons.Clear();
 			foreach(var race in races) AddTypeButton(race.Key, race.ShortName, race.FullName);
 			if(_settings.ShowNeutral) AddTypeButton(SelectionLogic.NeutralKey, "N", "Neutral (no minion type)");
+			var selectionPruned = false;
+			if(!_settings.ShowNeutral) selectionPruned |= _selection.Remove(SelectionLogic.NeutralKey);
+			if(races.Count > 0) selectionPruned |= _selection.RetainOnly(_typeButtons.Keys);
+			if(selectionPruned)
+			{
+				_effectSignature = "";
+				if(!_selection.HasSelection) ClearEffects();
+				UpdateEffectsVisibility();
+			}
 			var reset = MakeButton("↺", "Reset all selections");
 			reset.LabelFontSize = 17;
 			reset.LabelFontWeight = FontWeights.Bold;
@@ -209,7 +221,7 @@ namespace HDTHighlightMinionType
 			};
 			_buttons.Children.Add(reset);
 			UpdateButtonStyles();
-			_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ClampPosition));
+			_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ClampPosition()));
 		}
 
 		private void AddTypeButton(string key, string text, string tooltip)
@@ -230,8 +242,12 @@ namespace HDTHighlightMinionType
 			_selection.Toggle(key, state);
 			_effectSignature = "";
 			UpdateButtonStyles();
+			UpdateEffectsVisibility();
 			RefreshEffects(forceMirrorRefresh: true);
 		}
+
+		private void UpdateEffectsVisibility()
+			=> _effects.Visibility = _effectsEnabled && _selection.HasSelection ? Visibility.Visible : Visibility.Collapsed;
 
 		private static OverlayActionButton MakeButton(string text, string tooltip)
 		{
@@ -261,14 +277,15 @@ namespace HDTHighlightMinionType
 				ClearEffects();
 				return;
 			}
-			var canvas = Core.OverlayCanvas;
+			var canvas = _attachedCanvas ?? Core.OverlayCanvas;
+			if(canvas == null) return;
 			var width = canvas.ActualWidth;
 			var height = canvas.ActualHeight;
 			if(width <= 0 || height <= 0) return;
 			_effects.Width = width;
 			_effects.Height = height;
 			RefreshMirrorShop(forceMirrorRefresh);
-			var shopRegions = GetBoardRegions("OppBoardItemsControl", canvas);
+			var shopRegions = GetBoardRegions(canvas);
 			var current = _mirrorSnapshot.IsCurrent(DateTime.UtcNow);
 			var source = ShopCardSourcePolicy.Select(current, _mirrorSnapshot.Cards.Count, shopRegions.Count);
 			var shop = source == ShopCardSource.HearthMirror ? _mirrorSnapshot.Cards : Array.Empty<ShopCardInfo>();
@@ -346,7 +363,7 @@ namespace HDTHighlightMinionType
 				BorderBrush = CreateBrush(color),
 				Background = Brushes.Transparent,
 				Opacity = _settings.HighlightOpacity * _settings.BorderOpacity,
-				Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 * _settings.BorderOpacity },
+				Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 },
 				IsHitTestVisible = false
 			};
 			Canvas.SetLeft(border, rect.X - 3);
@@ -387,13 +404,14 @@ namespace HDTHighlightMinionType
 
 		private void ClearEffects() => _effects.Children.Clear();
 
-		private static List<Rect> GetBoardRegions(string fieldName, Canvas canvas)
+		private static List<Rect> GetBoardRegions(Canvas canvas)
 		{
 			var result = new List<Rect>();
 			try
 			{
 				var overlay = Core.OverlayWindow;
-				ResolveGeometryMembers(overlay.GetType(), fieldName);
+				if(overlay == null) return result;
+				ResolveGeometryMembers(overlay.GetType());
 				var control = _opponentBoardField?.GetValue(overlay) as ItemsControl;
 				var method = _getBoardHoverTargetsMethod;
 				if(control == null || method?.Invoke(overlay, new object[] { control }) is not IEnumerable targets) return result;
@@ -404,13 +422,13 @@ namespace HDTHighlightMinionType
 			return result;
 		}
 
-		private static void ResolveGeometryMembers(Type ownerType, string fieldName)
+		private static void ResolveGeometryMembers(Type ownerType)
 		{
 			lock(GeometryMemberSync)
 			{
 				if(_geometryOwnerType == ownerType) return;
 				_geometryOwnerType = ownerType;
-				_opponentBoardField = ownerType.GetField(fieldName, InstanceFields);
+				_opponentBoardField = ownerType.GetField(OpponentBoardFieldName, InstanceFields);
 				_getBoardHoverTargetsMethod = ownerType.GetMethod("GetBoardHoverTargets", InstanceFields);
 				if(_opponentBoardField == null || _getBoardHoverTargetsMethod == null)
 					Diagnostics.WarnOnce("board-geometry-members", "This HDT version does not expose the expected board geometry members; highlighting is disabled.");
@@ -461,8 +479,11 @@ namespace HDTHighlightMinionType
 		private void BeginDrag(object sender, MouseButtonEventArgs e)
 		{
 			if(_settings.LockOverlayPosition) return;
+			var canvas = _attachedCanvas ?? Core.OverlayCanvas;
+			if(canvas == null) return;
+			ClampPosition(updateSettings: true);
 			_dragging = true;
-			_dragStart = e.GetPosition(Core.OverlayCanvas);
+			_dragStart = e.GetPosition(canvas);
 			((UIElement)sender).CaptureMouse();
 			e.Handled = true;
 		}
@@ -471,11 +492,13 @@ namespace HDTHighlightMinionType
 		{
 			if(_settings.LockOverlayPosition || !_dragging) return;
 			if(e.LeftButton != MouseButtonState.Pressed) { FinishDrag(sender as UIElement, save: true); return; }
-			var point = e.GetPosition(Core.OverlayCanvas);
+			var canvas = _attachedCanvas ?? Core.OverlayCanvas;
+			if(canvas == null) return;
+			var point = e.GetPosition(canvas);
 			_settings.Left += point.X - _dragStart.X;
 			_settings.Top += point.Y - _dragStart.Y;
 			_dragStart = point;
-			ClampPosition();
+			ClampPosition(updateSettings: true);
 		}
 
 		private void EndDrag(object sender, MouseButtonEventArgs e)
@@ -500,16 +523,21 @@ namespace HDTHighlightMinionType
 
 		private void CanvasSizeChanged(object sender, SizeChangedEventArgs e) => ClampPosition();
 
-		private void ClampPosition()
+		private void ClampPosition(bool updateSettings = false)
 		{
 			var canvas = _attachedCanvas;
 			if(canvas == null || canvas.ActualWidth <= 0 || canvas.ActualHeight <= 0) return;
 			var maxLeft = Math.Max(0, canvas.ActualWidth - _panel.ActualWidth * _settings.Scale);
 			var maxTop = Math.Max(0, canvas.ActualHeight - _panel.ActualHeight * _settings.Scale);
-			_settings.Left = Math.Min(maxLeft, Math.Max(0, _settings.Left));
-			_settings.Top = Math.Min(maxTop, Math.Max(0, _settings.Top));
-			Canvas.SetLeft(_panel, _settings.Left);
-			Canvas.SetTop(_panel, _settings.Top);
+			var left = Math.Min(maxLeft, Math.Max(0, _settings.Left));
+			var top = Math.Min(maxTop, Math.Max(0, _settings.Top));
+			if(updateSettings)
+			{
+				_settings.Left = left;
+				_settings.Top = top;
+			}
+			Canvas.SetLeft(_panel, left);
+			Canvas.SetTop(_panel, top);
 		}
 
 		private static void RunUiAction(string key, Action action)

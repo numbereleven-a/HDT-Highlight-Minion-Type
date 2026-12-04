@@ -47,7 +47,11 @@ namespace HDTHighlightMinionType
 			_hasSession = true;
 			_wasActive = true;
 			_sawMenu = false;
-			if(change == BattlegroundsSessionChange.Started) _stableMatchId = "";
+			if(change == BattlegroundsSessionChange.Started)
+			{
+				_stableMatchId = "";
+				_gameId = null;
+			}
 			if(!string.IsNullOrEmpty(stableMatchId)) _stableMatchId = stableMatchId;
 			if(gameId.HasValue) _gameId = gameId;
 			return change;

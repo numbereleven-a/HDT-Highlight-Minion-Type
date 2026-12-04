@@ -43,6 +43,11 @@ internal static class Program
 		SnapshotReadsInvalidateOldCards();
 		RecoveryRequiresConfirmedShopping();
 		DelayedGameHandleDoesNotEmitSecondStart();
+		DelayedGameIdDoesNotEmitFalseReconnect();
+		LongReconnectEntersPhaseRecovery();
+		NullAndInvalidGlowColorNormalizeToDefault();
+		NonBetaSuffixDigitsDoNotAffectVersionOrder();
+		SelectionPruneRemovesHiddenAndUnavailableTypes();
 		OverlayButtonRequiresMatchingPressAndRelease();
 		SettingsPreviewKeepsOpaqueCardUnderZeroDim();
 
@@ -368,6 +373,73 @@ internal static class Program
 			nameof(DelayedGameHandleDoesNotEmitSecondStart), "arriving handle for the already-started match must not emit Started twice");
 	}
 
+	private static void DelayedGameIdDoesNotEmitFalseReconnect()
+	{
+		var sut = new BattlegroundsSessionTracker();
+		Check(sut.Update(true, false, "match-1", Guid.NewGuid()) == BattlegroundsSessionChange.Started,
+			nameof(DelayedGameIdDoesNotEmitFalseReconnect), "first match starts");
+		sut.Update(false, true, "match-1", null);
+		Check(sut.Update(true, false, "match-2", null) == BattlegroundsSessionChange.Started,
+			nameof(DelayedGameIdDoesNotEmitFalseReconnect), "new match starts before GameId arrives");
+		Check(sut.Update(true, false, "match-2", Guid.NewGuid()) == BattlegroundsSessionChange.None,
+			nameof(DelayedGameIdDoesNotEmitFalseReconnect), "arriving GameId for a new match must not emit Reconnected");
+	}
+
+	private static void LongReconnectEntersPhaseRecovery()
+	{
+		var first = Guid.NewGuid();
+		var reconnect = Guid.NewGuid();
+		var now = new DateTime(2026, 9, 6, 12, 0, 0, DateTimeKind.Utc);
+		var phase = new BattlegroundsPhaseTracker();
+		Check(!phase.Resolve(true, first, false, true, now), nameof(LongReconnectEntersPhaseRecovery), "shopping before disconnect");
+		phase.Resolve(false, null, false, false, now.AddSeconds(1));
+		phase.Resolve(false, null, false, false, now.AddSeconds(45));
+		Check(!phase.Resolve(true, reconnect, true, false, now.AddSeconds(46), reconnected: true),
+			nameof(LongReconnectEntersPhaseRecovery), "confirmed reconnect after 30s must still preserve last phase during replay");
+		Check(phase.IsRecovering && !phase.CanHighlight, nameof(LongReconnectEntersPhaseRecovery), "recovery must stay active until shopping turn is confirmed");
+		Check(!phase.Resolve(true, reconnect, false, true, now.AddSeconds(50)), nameof(LongReconnectEntersPhaseRecovery), "restored shopping completes recovery");
+		Check(!phase.IsRecovering && phase.CanHighlight, nameof(LongReconnectEntersPhaseRecovery), "confirmed shopping restores highlights");
+	}
+
+	private static void NullAndInvalidGlowColorNormalizeToDefault()
+	{
+		var settings = new PluginSettings { GlowColor = null! };
+		settings.Normalize();
+		Check(settings.GlowColor == "#FF58D8FF", nameof(NullAndInvalidGlowColorNormalizeToDefault), "null GlowColor must normalize to default");
+		settings.GlowColor = "   ";
+		settings.Normalize();
+		Check(settings.GlowColor == "#FF58D8FF", nameof(NullAndInvalidGlowColorNormalizeToDefault), "whitespace GlowColor must normalize to default");
+		settings.GlowColor = "not-a-color";
+		settings.Normalize();
+		Check(settings.GlowColor == "#FF58D8FF", nameof(NullAndInvalidGlowColorNormalizeToDefault), "invalid GlowColor must normalize to default");
+		settings.GlowColor = "#80112233";
+		settings.Normalize();
+		Check(settings.GlowColor == "#80112233", nameof(NullAndInvalidGlowColorNormalizeToDefault), "valid GlowColor must be preserved");
+	}
+
+	private static void NonBetaSuffixDigitsDoNotAffectVersionOrder()
+	{
+		Check(UpdateChecker.Compare("2.0-web2", "2.0") == 0,
+			nameof(NonBetaSuffixDigitsDoNotAffectVersionOrder), "non-beta suffix containing b+digits must not affect version order");
+		Check(UpdateChecker.Compare("2.0-beta.2", "2.0-beta.1") > 0,
+			nameof(NonBetaSuffixDigitsDoNotAffectVersionOrder), "beta numbers should still order beta versions");
+		Check(UpdateChecker.Compare("2.0-beta.2", "2.0") < 0,
+			nameof(NonBetaSuffixDigitsDoNotAffectVersionOrder), "beta versions should still compare below stable");
+	}
+
+	private static void SelectionPruneRemovesHiddenAndUnavailableTypes()
+	{
+		var sut = new SelectionLogic();
+		sut.Toggle("BEAST", SelectionState.Include);
+		sut.Toggle("DEMON", SelectionState.Exclude);
+		sut.Toggle(SelectionLogic.NeutralKey, SelectionState.Include);
+		Check(sut.Remove(SelectionLogic.NeutralKey), nameof(SelectionPruneRemovesHiddenAndUnavailableTypes), "removing Neutral should report change");
+		Check(sut.Get(SelectionLogic.NeutralKey) == SelectionState.None, nameof(SelectionPruneRemovesHiddenAndUnavailableTypes), "Neutral should be cleared");
+		Check(sut.RetainOnly(new[] { "BEAST", "MURLOC" }), nameof(SelectionPruneRemovesHiddenAndUnavailableTypes), "pruning unavailable race should report change");
+		Check(sut.Get("DEMON") == SelectionState.None && sut.Get("BEAST") == SelectionState.Include,
+			nameof(SelectionPruneRemovesHiddenAndUnavailableTypes), "only available races should remain");
+	}
+
 	private static void OverlayButtonRequiresMatchingPressAndRelease()
 	{
 		var button = new OverlayActionButton("Be", "Beast");
@@ -403,6 +475,12 @@ internal static class Program
 		var dimColor = ((SolidColorBrush)previewOtherDim.Background).Color;
 		Check(cardColor.A == 255, nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "base card preview must remain opaque at 0% dim");
 		Check(dimColor.A == 0, nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "dim overlay must be transparent at 0% dim");
+
+		var dimOnlyWindow = new SettingsWindow(new PluginSettings { HighlightStyle = HighlightStyle.DimOthers }, () => { }, () => { }, () => { });
+		var previewMatch = (Border)typeof(SettingsWindow).GetField("_previewMatch", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dimOnlyWindow)!;
+		Check(((SolidColorBrush)previewMatch.BorderBrush).Color.A == 255,
+			nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "match preview card should retain its neutral border in DimOthers mode");
+		dimOnlyWindow.Close();
 
 		var colorText = (TextBox)typeof(SettingsWindow).GetField("_colorText", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
 		colorText.Text = "#FFFF0000";

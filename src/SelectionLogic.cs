@@ -32,6 +32,17 @@ namespace HDTHighlightMinionType
 
 		public void Reset() => _states.Clear();
 
+		public bool Remove(string key) => !string.IsNullOrWhiteSpace(key) && _states.Remove(key);
+
+		public bool RetainOnly(IEnumerable<string> allowedKeys)
+		{
+			var allowed = new HashSet<string>(allowedKeys, StringComparer.OrdinalIgnoreCase);
+			var removed = false;
+			foreach(var key in _states.Keys.Where(x => !allowed.Contains(x)).ToList())
+				removed |= _states.Remove(key);
+			return removed;
+		}
+
 		public bool Matches(IEnumerable<string> races, bool isAllRace, bool alwaysHighlightAll)
 		{
 			if(!HasSelection)

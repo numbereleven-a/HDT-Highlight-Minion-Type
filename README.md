@@ -50,7 +50,7 @@ The plugin helps you quickly find matching minions without highlighting your han
 
 Left-click a type button to include that minion type. Right-click it to exclude the type. Exclusions have priority when a minion has more than one type.
 
-Select several type buttons to highlight any matching minion. Use the `↻` button on the overlay to clear every selection.
+Select several type buttons to highlight any matching minion. Use the `↺` button on the overlay to clear every selection.
 
 The overlay reads only Bob's Tavern during the shopping phase. It does not highlight cards on your warband or in your hand, and highlighting is always disabled during combat.
 
