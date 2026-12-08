@@ -36,6 +36,7 @@ The plugin helps you quickly find matching minions without highlighting your han
 * Handles dual-type, All-type and typeless minions
 * Provides Glow/Border, Dim others and Combo highlight styles
 * Includes separate opacity controls for the border, highlight and dimming
+* Provides smooth highlight transitions with configurable duration (enabled by default)
 * Shows a live preview of the selected highlight style
 * Supports overlay opacity, scale, positioning and position locking
 * Can remain visible or hide during combat while card highlighting stays disabled
@@ -75,6 +76,7 @@ Available settings include:
 * Border opacity
 * Highlight opacity
 * Dim strength
+* Smooth highlight transitions and transition duration
 * All-type minion behavior
 * Neutral button visibility
 * Tavern spell effects

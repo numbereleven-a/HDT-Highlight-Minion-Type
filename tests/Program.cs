@@ -50,6 +50,7 @@ internal static class Program
 		SelectionPruneRemovesHiddenAndUnavailableTypes();
 		OverlayButtonRequiresMatchingPressAndRelease();
 		SettingsPreviewKeepsOpaqueCardUnderZeroDim();
+		HighlightTransitionRespectsOptIn();
 
 		if(_failures > 0)
 			throw new Exception(_failures + " tests failed.");
@@ -227,13 +228,15 @@ internal static class Program
 			using(var stream = File.Create(path))
 				new XmlSerializer(typeof(PluginSettings)).Serialize(stream, legacy);
 			var migrated = PluginSettings.LoadFrom(path);
-			Check(migrated.SettingsVersion == 1700, nameof(SettingsMigrationEnablesSpellIgnoring), "the settings version should be migrated");
+			Check(migrated.SettingsVersion == 1800, nameof(SettingsMigrationEnablesSpellIgnoring), "the settings version should be migrated");
 			Check(migrated.IgnoreSpells, nameof(SettingsMigrationEnablesSpellIgnoring), "legacy settings should receive the enabled default");
 			Check(!migrated.HideHighlightOnHover, nameof(SettingsMigrationEnablesSpellIgnoring), "hover hiding should remain disabled for existing users");
+			Check(migrated.SmoothHighlight && migrated.HighlightTransitionMs == 180, nameof(SettingsMigrationEnablesSpellIgnoring), "smooth transitions should default on with 180ms duration");
 			using(var stream = File.OpenRead(path))
 			{
 				var persisted = (PluginSettings)new XmlSerializer(typeof(PluginSettings)).Deserialize(stream);
-				Check(persisted.SettingsVersion == 1700 && persisted.IgnoreSpells && !persisted.HideHighlightOnHover, nameof(SettingsMigrationEnablesSpellIgnoring), "the migrated values should be persisted to disk");
+				Check(persisted.SettingsVersion == 1800 && persisted.IgnoreSpells && !persisted.HideHighlightOnHover && persisted.SmoothHighlight,
+					nameof(SettingsMigrationEnablesSpellIgnoring), "the migrated values should be persisted to disk");
 			}
 		});
 	}
@@ -243,10 +246,11 @@ internal static class Program
 		WithTemporaryDirectory(directory =>
 		{
 			var path = Path.Combine(directory, "settings.xml");
-			new PluginSettings { SettingsVersion = 1700, IgnoreSpells = false, HideHighlightOnHover = true }.SaveTo(path);
+			new PluginSettings { SettingsVersion = 1800, IgnoreSpells = false, HideHighlightOnHover = true, SmoothHighlight = false, HighlightTransitionMs = 240 }.SaveTo(path);
 			var loaded = PluginSettings.LoadFrom(path);
 			Check(!loaded.IgnoreSpells, nameof(CurrentSettingsPreserveSpellIgnoringChoice), "a current user's disabled choice should be preserved");
 			Check(loaded.HideHighlightOnHover, nameof(CurrentSettingsPreserveSpellIgnoringChoice), "a current user's hover choice should be preserved");
+			Check(!loaded.SmoothHighlight && loaded.HighlightTransitionMs == 240, nameof(CurrentSettingsPreserveSpellIgnoringChoice), "smooth transition settings should be preserved");
 		});
 	}
 
@@ -487,6 +491,34 @@ internal static class Program
 		window.Close();
 		Check(settings.GlowColor == "#FFFF0000", nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "closing window must apply typed color");
 		Check(saved == 1, nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "closing window must flush save");
+	}
+
+	private static void HighlightTransitionRespectsOptIn()
+	{
+		var visual = new Border { Opacity = 0 };
+		var settings = new PluginSettings();
+		var completed = 0;
+		Check(settings.SmoothHighlight, nameof(HighlightTransitionRespectsOptIn), "smooth highlight should be enabled by default");
+		HighlightTransition.SetOpacity(visual, 0, settings, () => completed++);
+		Check(!visual.HasAnimatedProperties && completed == 1,
+			nameof(HighlightTransitionRespectsOptIn), "no-op transition invokes completion immediately");
+		HighlightTransition.SetOpacity(visual, 1, settings, () => completed++);
+		Check(visual.HasAnimatedProperties && (double)visual.GetAnimationBaseValue(UIElement.OpacityProperty) == 1 && completed == 1,
+			nameof(HighlightTransitionRespectsOptIn), "default animates towards the configured opacity");
+		settings.SmoothHighlight = false;
+		HighlightTransition.SetOpacity(visual, 0, settings, () => completed++);
+		Check(visual.Opacity == 0 && !visual.HasAnimatedProperties && completed == 2,
+			nameof(HighlightTransitionRespectsOptIn), "disabling clears an active fade and invokes completion immediately");
+
+		settings.HighlightTransitionMs = 10;
+		settings.Normalize();
+		Check(settings.HighlightTransitionMs == 50, nameof(HighlightTransitionRespectsOptIn), "transition duration clamps minimum to 50ms");
+		settings.HighlightTransitionMs = 900;
+		settings.Normalize();
+		Check(settings.HighlightTransitionMs == 500, nameof(HighlightTransitionRespectsOptIn), "transition duration clamps maximum to 500ms");
+		settings.HighlightTransitionMs = double.NaN;
+		settings.Normalize();
+		Check(settings.HighlightTransitionMs == 180, nameof(HighlightTransitionRespectsOptIn), "non-finite transition duration resets to default");
 	}
 
 	private static void WithTemporaryDirectory(Action<string> test)

@@ -20,10 +20,12 @@ namespace HDTHighlightMinionType
 		private readonly TextBlock _borderOpacityValue = new TextBlock();
 		private readonly TextBlock _highlightOpacityValue = new TextBlock();
 		private readonly TextBlock _dimValue = new TextBlock();
+		private readonly TextBlock _transitionValue = new TextBlock();
 		private readonly System.Windows.Controls.TextBox _colorText = new System.Windows.Controls.TextBox { MinWidth = 105, Margin = new Thickness(4, 0, 4, 0) };
 		private readonly Border _colorPreview = new Border { Width = 28, Height = 22, CornerRadius = new CornerRadius(4), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1) };
 		private readonly TextBlock _updateStatus = new TextBlock { Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
-		private readonly Border _previewMatch = CreatePreviewCard("MATCH");
+		private readonly Border _previewGlow = new Border { CornerRadius = new CornerRadius(29), IsHitTestVisible = false };
+		private readonly Border _previewMatch;
 		private readonly Border _previewOtherDim = new Border { CornerRadius = new CornerRadius(29), IsHitTestVisible = false };
 		private readonly Border _previewOther;
 		private bool _closed;
@@ -34,10 +36,11 @@ namespace HDTHighlightMinionType
 			_apply = apply;
 			_reset = reset;
 			_save = save ?? settings.Save;
+			_previewMatch = CreatePreviewCard("MATCH", _previewGlow);
 			_previewOther = CreatePreviewCard("OTHER", _previewOtherDim);
 			Title = "Highlight Minion Type — Options";
 			Width = 540;
-			Height = 790;
+			Height = 825;
 			ResizeMode = ResizeMode.NoResize;
 			WindowStartupLocation = WindowStartupLocation.CenterOwner;
 			Background = new SolidColorBrush(Color.FromRgb(245, 247, 250));
@@ -90,6 +93,22 @@ namespace HDTHighlightMinionType
 			content.Children.Add(SliderRow("Border opacity", 0, 100, _settings.BorderOpacity * 100, _borderOpacityValue, value => _settings.BorderOpacity = value / 100));
 			content.Children.Add(SliderRow("Highlight opacity", 0, 100, _settings.HighlightOpacity * 100, _highlightOpacityValue, value => _settings.HighlightOpacity = value / 100));
 			content.Children.Add(SliderRow("Dim strength", 0, 100, _settings.DimStrength * 100, _dimValue, value => _settings.DimStrength = value / 100));
+			var smooth = new System.Windows.Controls.CheckBox { Content = "Smooth highlight transitions", IsChecked = _settings.SmoothHighlight, Margin = new Thickness(0, 4, 0, 0) };
+			var duration = SliderRow("Transition duration", 50, 500, _settings.HighlightTransitionMs, _transitionValue,
+				value => _settings.HighlightTransitionMs = value, 10);
+			duration.IsEnabled = _settings.SmoothHighlight;
+			var replay = new System.Windows.Controls.Button { Content = "Play preview", HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Padding = new Thickness(9, 3, 9, 3), IsEnabled = _settings.SmoothHighlight };
+			replay.Click += (_, __) => ReplayPreview();
+			smooth.Click += (_, __) =>
+			{
+				_settings.SmoothHighlight = smooth.IsChecked == true;
+				duration.IsEnabled = _settings.SmoothHighlight;
+				replay.IsEnabled = _settings.SmoothHighlight;
+				Changed();
+				ReplayPreview();
+			};
+			content.Children.Add(smooth);
+			content.Children.Add(duration);
 
 			var previewPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 12) };
 			previewPanel.Children.Add(_previewMatch);
@@ -97,6 +116,7 @@ namespace HDTHighlightMinionType
 			var preview = new StackPanel();
 			preview.Children.Add(new TextBlock { Text = "Highlight preview", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 2) });
 			preview.Children.Add(previewPanel);
+			preview.Children.Add(replay);
 			content.Children.Add(preview);
 
 			var all = new System.Windows.Controls.CheckBox { Content = "Always highlight All-type cards", IsChecked = _settings.AlwaysHighlightAll, Margin = new Thickness(0, 8, 0, 4) };
@@ -166,9 +186,9 @@ namespace HDTHighlightMinionType
 			return root;
 		}
 
-		private FrameworkElement SliderRow(string label, double min, double max, double value, TextBlock valueText, Action<double> setter)
+		private FrameworkElement SliderRow(string label, double min, double max, double value, TextBlock valueText, Action<double> setter, int step = 0)
 		{
-			var slider = new System.Windows.Controls.Slider { Minimum = min, Maximum = max, Value = value, Width = 220, TickFrequency = 1, IsSnapToTickEnabled = false };
+			var slider = new System.Windows.Controls.Slider { Minimum = min, Maximum = max, Value = value, Width = 220, TickFrequency = Math.Max(1, step), IsSnapToTickEnabled = step > 0 };
 			slider.ValueChanged += (_, __) => { setter(slider.Value); Changed(); UpdateLabels(); };
 			var panel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
 			panel.Children.Add(slider); valueText.Width = 55; valueText.TextAlignment = TextAlignment.Right; panel.Children.Add(valueText);
@@ -232,6 +252,7 @@ namespace HDTHighlightMinionType
 			_borderOpacityValue.Text = $"{_settings.BorderOpacity * 100:0}%";
 			_highlightOpacityValue.Text = $"{_settings.HighlightOpacity * 100:0}%";
 			_dimValue.Text = $"{_settings.DimStrength * 100:0}%";
+			_transitionValue.Text = $"{_settings.HighlightTransitionMs:0} ms";
 			_colorPreview.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_settings.GlowColor));
 			UpdatePreview();
 		}
@@ -242,17 +263,30 @@ namespace HDTHighlightMinionType
 			var glow = _settings.HighlightStyle == HighlightStyle.GlowBorder || _settings.HighlightStyle == HighlightStyle.Combo;
 			var dim = _settings.HighlightStyle == HighlightStyle.DimOthers || _settings.HighlightStyle == HighlightStyle.Combo;
 			var effectiveBorderOpacity = _settings.HighlightOpacity * _settings.BorderOpacity;
-			var previewColor = Color.FromArgb((byte)Math.Round(color.A * effectiveBorderOpacity), color.R, color.G, color.B);
-			_previewMatch.BorderBrush = glow ? new SolidColorBrush(previewColor) : new SolidColorBrush(Color.FromRgb(118, 133, 153));
-			_previewMatch.BorderThickness = glow ? new Thickness(3) : new Thickness(1);
-			_previewMatch.Opacity = 1;
-			_previewMatch.Effect = glow ? new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 * effectiveBorderOpacity } : null;
+			_previewGlow.BorderBrush = new SolidColorBrush(color);
+			_previewGlow.BorderThickness = new Thickness(3);
+			_previewGlow.Effect = glow ? new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 } : null;
+			_previewGlow.BeginAnimation(UIElement.OpacityProperty, null);
+			_previewGlow.Opacity = glow ? effectiveBorderOpacity : 0;
+			_previewOtherDim.BeginAnimation(UIElement.OpacityProperty, null);
+			_previewOtherDim.Opacity = 1;
 			_previewOther.Background = new SolidColorBrush(Color.FromRgb(62, 76, 96));
 			_previewOther.BorderBrush = new SolidColorBrush(Color.FromRgb(118, 133, 153));
 			_previewOther.Opacity = 1;
 			_previewOtherDim.Background = new SolidColorBrush(dim
 				? Color.FromArgb((byte)Math.Round(255 * _settings.DimStrength * _settings.HighlightOpacity), 0, 0, 0)
 				: Colors.Transparent);
+		}
+
+		private void ReplayPreview()
+		{
+			UpdatePreview();
+			foreach(var visual in new[] { _previewGlow, _previewOtherDim })
+			{
+				var target = visual.Opacity;
+				visual.Opacity = 0;
+				HighlightTransition.SetOpacity(visual, target, _settings);
+			}
 		}
 
 		private static Border CreatePreviewCard(string text, UIElement? overlay = null)

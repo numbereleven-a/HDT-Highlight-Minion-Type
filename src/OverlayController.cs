@@ -24,6 +24,8 @@ namespace HDTHighlightMinionType
 		private readonly PluginSettings _settings;
 		private readonly SelectionLogic _selection;
 		private readonly Canvas _effects = new Canvas { IsHitTestVisible = false };
+		private readonly Dictionary<(int Slot, int? Entity, string Card, (int X, int Y, int Width, int Height) Region, HighlightEffect Effect), Border> _cardEffects = new();
+		private static readonly HighlightEffect[] AnimatedEffects = { HighlightEffect.Glow, HighlightEffect.Dim };
 		private readonly HoverSuppressionTracker _hoverSuppression = new HoverSuppressionTracker();
 		private readonly Border _panel;
 		private readonly Border _dragHandle;
@@ -36,6 +38,7 @@ namespace HDTHighlightMinionType
 		private bool _dragging;
 		private string _raceSignature = "";
 		private string _effectSignature = "";
+		private string _visualStyleSignature = "";
 		private bool? _lastShowNeutral;
 		private DateTime _nextRaceRefreshUtc;
 		private DateTime _nextMirrorRefreshUtc;
@@ -122,7 +125,6 @@ namespace HDTHighlightMinionType
 			Canvas.SetLeft(_panel, _settings.Left);
 			Canvas.SetTop(_panel, _settings.Top);
 			ApplyLockState();
-			_effectSignature = "";
 			UpdateHighlightLayer(DateTime.UtcNow);
 			RefreshButtons(force: string.IsNullOrEmpty(_raceSignature) || _lastShowNeutral != _settings.ShowNeutral);
 			_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ClampPosition()));
@@ -138,13 +140,12 @@ namespace HDTHighlightMinionType
 			_settings.Save();
 		}
 
-		public void ResetSelection()
+		public void ResetSelection(bool resetShop = true)
 		{
-			InvalidateShop();
+			if(resetShop) InvalidateShop();
 			_nextRaceRefreshUtc = DateTime.MinValue;
 			_selection.Reset();
 			_effectSignature = "";
-			ClearEffects();
 			UpdateButtonStyles();
 			UpdateEffectsVisibility();
 		}
@@ -174,7 +175,7 @@ namespace HDTHighlightMinionType
 			_buttons.Opacity = 1.0;
 			_buttons.ToolTip = null;
 			if(visible) RefreshButtons(force: false);
-			if(visible && effectsEnabled && _selection.HasSelection) RefreshMirrorShop(force: false);
+			if(visible && effectsEnabled && (_selection.HasSelection || _cardEffects.Count > 0)) RefreshMirrorShop(force: false);
 			else InvalidateShop();
 			UpdateHighlightLayer(now);
 			UpdateEffectsVisibility();
@@ -217,7 +218,7 @@ namespace HDTHighlightMinionType
 			reset.Click += (_, e) =>
 			{
 				if(e.ChangedButton == MouseButton.Left)
-					RunUiAction("reset-selection", () => { ResetSelection(); RefreshEffects(); });
+					RunUiAction("reset-selection", () => { ResetSelection(resetShop: false); RefreshEffects(); });
 			};
 			_buttons.Children.Add(reset);
 			UpdateButtonStyles();
@@ -247,7 +248,7 @@ namespace HDTHighlightMinionType
 		}
 
 		private void UpdateEffectsVisibility()
-			=> _effects.Visibility = _effectsEnabled && _selection.HasSelection ? Visibility.Visible : Visibility.Collapsed;
+			=> _effects.Visibility = _effectsEnabled && (_selection.HasSelection || _cardEffects.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
 
 		private static OverlayActionButton MakeButton(string text, string tooltip)
 		{
@@ -271,10 +272,11 @@ namespace HDTHighlightMinionType
 
 		private void RefreshEffects(bool forceMirrorRefresh = false)
 		{
-			if(!_effectsEnabled || !_selection.HasSelection)
+			if(!_effectsEnabled || (!_selection.HasSelection && (!_settings.SmoothHighlight || _cardEffects.Count == 0)))
 			{
 				_effectSignature = "";
 				ClearEffects();
+				UpdateEffectsVisibility();
 				return;
 			}
 			var canvas = _attachedCanvas ?? Core.OverlayCanvas;
@@ -293,26 +295,76 @@ namespace HDTHighlightMinionType
 			var signature = source + ":" + string.Join(";", shop.Select(x => x.EntityId + ":" + x.CardId + ":" + x.ZonePosition))
 				+ "|" + string.Join(";", _selection.States.OrderBy(x => x.Key).Select(x => x.Key + "=" + x.Value))
 				+ "|G:" + geometrySignature
-				+ $"|{width:0.0}x{height:0.0}|{_settings.HighlightStyle}|{_settings.GlowColor}|{_settings.BorderOpacity:0.000}|{_settings.HighlightOpacity:0.000}|{_settings.DimStrength:0.000}|{_settings.AlwaysHighlightAll}|{_settings.IgnoreSpells}";
+				+ $"|{width:0.0}x{height:0.0}|{_settings.HighlightStyle}|{_settings.GlowColor}|{_settings.BorderOpacity:0.000}|{_settings.HighlightOpacity:0.000}|{_settings.DimStrength:0.000}|{_settings.AlwaysHighlightAll}|{_settings.IgnoreSpells}|{_settings.SmoothHighlight}";
 			if(signature == _effectSignature) return;
 			if(source == ShopCardSource.None)
 			{
 				_effectSignature = "";
 				ClearEffects();
+				UpdateEffectsVisibility();
 				Diagnostics.WarnThrottled("shop-card-source",
 					$"Waiting for the current visible Tavern snapshot (current={current}, mirror={_mirrorSnapshot.Cards.Count}, regions={shopRegions.Count}).",
 					TimeSpan.FromSeconds(10));
 				return;
 			}
 			_effectSignature = signature;
-			ClearEffects();
 			var glowColor = (Color)ColorConverter.ConvertFromString(_settings.GlowColor);
-
+			var visualStyleSignature = $"{_settings.GlowColor}|{_settings.DimStrength:0.000}|{_settings.HighlightOpacity:0.000}";
+			var visualStyleChanged = visualStyleSignature != _visualStyleSignature;
+			_visualStyleSignature = visualStyleSignature;
+			var quantizedRegions = shopRegions.Select(QuantizeRegion).ToArray();
+			// Remove effects immediately when the card or its screen position changes.
+			foreach(var key in _cardEffects.Keys.ToArray())
+			{
+				if(key.Slot >= shop.Count || key.Entity != shop[key.Slot].EntityId ||
+					key.Card != shop[key.Slot].CardId || key.Region != quantizedRegions[key.Slot])
+					RemoveCardEffect(key);
+			}
 			for(var i = 0; i < shop.Count; i++)
-				AddCardEffect(shop[i], shopRegions[i], glowColor);
+			{
+				var card = shop[i];
+				var region = shopRegions[i];
+				var quantizedRegion = quantizedRegions[i];
+				var wanted = _selection.HasSelection ? ResolveCardEffect(card) : HighlightEffect.None;
+				foreach(var kind in AnimatedEffects)
+				{
+					var key = (i, card.EntityId, card.CardId, quantizedRegion, kind);
+					var target = kind != wanted ? 0 : kind == HighlightEffect.Dim ? 1 : _settings.HighlightOpacity * _settings.BorderOpacity;
+					if(!_cardEffects.TryGetValue(key, out var visual))
+					{
+						if(target == 0) continue;
+						visual = kind == HighlightEffect.Glow ? AddGlow(region, glowColor) : AddDim(region);
+						visual.Opacity = 0;
+						_cardEffects.Add(key, visual);
+					}
+					else if(visualStyleChanged)
+					{
+						UpdateCardEffectAppearance(visual, kind, glowColor);
+					}
+					if(kind != wanted && !_settings.SmoothHighlight)
+					{
+						RemoveCardEffect(key);
+						continue;
+					}
+					// Compare the target rather than the animated value so updates don't restart fades.
+					if(visual.Tag is double previousTarget && previousTarget == target && (_settings.SmoothHighlight || !visual.HasAnimatedProperties)) continue;
+					visual.Tag = target;
+					var removing = kind != wanted;
+					HighlightTransition.SetOpacity(visual, target, _settings, () =>
+					{
+						if(removing && _cardEffects.TryGetValue(key, out var currentVisual) &&
+							ReferenceEquals(currentVisual, visual) && Equals(visual.Tag, target))
+						{
+							RemoveCardEffect(key);
+							UpdateEffectsVisibility();
+						}
+					});
+				}
+			}
+			UpdateEffectsVisibility();
 		}
 
-		private void AddCardEffect(ShopCardInfo shopCard, Rect region, Color glowColor)
+		private HighlightEffect ResolveCardEffect(ShopCardInfo shopCard)
 		{
 			var isMinion = shopCard.IsMinion;
 			var match = false;
@@ -321,9 +373,7 @@ namespace HDTHighlightMinionType
 				var races = RaceResolver.GetRaceKeys(shopCard.Card, out var all);
 				match = _selection.Matches(races, all, _settings.AlwaysHighlightAll);
 			}
-			var effect = HighlightLogic.Resolve(isMinion, shopCard.IsSpell, match, _settings.IgnoreSpells, _settings.HighlightStyle);
-			if(effect == HighlightEffect.Glow) AddGlow(region, glowColor);
-			else if(effect == HighlightEffect.Dim) AddDim(region);
+			return HighlightLogic.Resolve(isMinion, shopCard.IsSpell, match, _settings.IgnoreSpells, _settings.HighlightStyle);
 		}
 
 		private void RefreshMirrorShop(bool force)
@@ -352,7 +402,7 @@ namespace HDTHighlightMinionType
 			}
 		}
 
-		private void AddGlow(Rect rect, Color color)
+		private Border AddGlow(Rect rect, Color color)
 		{
 			var border = new Border
 			{
@@ -362,16 +412,17 @@ namespace HDTHighlightMinionType
 				BorderThickness = new Thickness(Math.Max(2, rect.Width * 0.025)),
 				BorderBrush = CreateBrush(color),
 				Background = Brushes.Transparent,
-				Opacity = _settings.HighlightOpacity * _settings.BorderOpacity,
 				Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = color, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 },
 				IsHitTestVisible = false
 			};
 			Canvas.SetLeft(border, rect.X - 3);
 			Canvas.SetTop(border, rect.Y - 3);
+			Canvas.SetZIndex(border, 1);
 			_effects.Children.Add(border);
+			return border;
 		}
 
-		private void AddDim(Rect rect)
+		private Border AddDim(Rect rect)
 		{
 			var dim = new Border
 			{
@@ -384,6 +435,7 @@ namespace HDTHighlightMinionType
 			Canvas.SetLeft(dim, rect.X);
 			Canvas.SetTop(dim, rect.Y);
 			_effects.Children.Add(dim);
+			return dim;
 		}
 
 		private void UpdateHighlightLayer(DateTime nowUtc)
@@ -402,7 +454,35 @@ namespace HDTHighlightMinionType
 				HandoffBehavior.SnapshotAndReplace);
 		}
 
-		private void ClearEffects() => _effects.Children.Clear();
+		private void UpdateCardEffectAppearance(Border visual, HighlightEffect kind, Color glowColor)
+		{
+			if(kind == HighlightEffect.Glow)
+			{
+				visual.BorderBrush = CreateBrush(glowColor);
+				visual.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = glowColor, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 };
+			}
+			else
+			{
+				visual.Background = CreateBrush(Color.FromArgb((byte)Math.Round(255 * _settings.DimStrength * _settings.HighlightOpacity), 0, 0, 0));
+			}
+		}
+
+		private static (int X, int Y, int Width, int Height) QuantizeRegion(Rect region)
+			=> ((int)Math.Round(region.X * 10), (int)Math.Round(region.Y * 10),
+				(int)Math.Round(region.Width * 10), (int)Math.Round(region.Height * 10));
+
+		private void RemoveCardEffect((int Slot, int? Entity, string Card, (int X, int Y, int Width, int Height) Region, HighlightEffect Effect) key)
+		{
+			var visual = _cardEffects[key];
+			_cardEffects.Remove(key);
+			visual.BeginAnimation(UIElement.OpacityProperty, null);
+			_effects.Children.Remove(visual);
+		}
+
+		private void ClearEffects()
+		{
+			foreach(var key in _cardEffects.Keys.ToArray()) RemoveCardEffect(key);
+		}
 
 		private static List<Rect> GetBoardRegions(Canvas canvas)
 		{

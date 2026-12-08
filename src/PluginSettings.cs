@@ -7,7 +7,7 @@ namespace HDTHighlightMinionType
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1700;
+		private const int CurrentSettingsVersion = 1800;
 		[XmlIgnore]
 		private bool IsFutureVersion { get; set; }
 		public int SettingsVersion { get; set; }
@@ -24,11 +24,14 @@ namespace HDTHighlightMinionType
 		public bool ShowNeutral { get; set; } = true;
 		public bool IgnoreSpells { get; set; } = true;
 		public bool HideHighlightOnHover { get; set; }
+		public bool SmoothHighlight { get; set; } = true;
+		public double HighlightTransitionMs { get; set; } = 180;
 		public bool LockOverlayPosition { get; set; }
 		public bool HideOverlayDuringCombat { get; set; } = true;
 
 		public void Normalize()
 		{
+			HighlightTransitionMs = Finite(HighlightTransitionMs) ? Math.Max(50, Math.Min(500, HighlightTransitionMs)) : 180;
 			if(!Finite(Left)) Left = 80;
 			if(!Finite(Top)) Top = 80;
 			if(!Finite(Opacity) || Opacity < 0.25 || Opacity > 1) Opacity = 0.8;
@@ -111,6 +114,7 @@ namespace HDTHighlightMinionType
 			if(SettingsVersion < 1300) HideOverlayDuringCombat = true;
 			if(SettingsVersion < 1600) IgnoreSpells = true;
 			if(SettingsVersion < 1700) HideHighlightOnHover = false;
+			if(SettingsVersion < 1800) { SmoothHighlight = true; HighlightTransitionMs = 180; }
 			SettingsVersion = CurrentSettingsVersion;
 			return true;
 		}
