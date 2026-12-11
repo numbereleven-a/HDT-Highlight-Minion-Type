@@ -102,3 +102,18 @@ HDT Highlight Minion Type распространяется под лицензи
 
 [![GitHub Latest](https://img.shields.io/github/v/release/numbereleven-a/HDT-Highlight-Minion-Type)](https://github.com/numbereleven-a/HDT-Highlight-Minion-Type/releases/latest)
 [![GitHub Downloads](https://img.shields.io/github/downloads/numbereleven-a/HDT-Highlight-Minion-Type/total)](https://github.com/numbereleven-a/HDT-Highlight-Minion-Type/releases)
+
+## ☕ Поддержать разработку
+
+Если проект оказался полезен, вы можете поддержать его дальнейшее развитие.
+
+- **Boosty** — [boosty.to/numbereleven](https://boosty.to/numbereleven)
+- **Telegram Wallet** — USDT в сети TON
+
+![QR-код кошелька TON](.github/assets/TON.png)
+
+~~~
+UQCPR4mSZ_FgQ54Ng-0pHg8ZuBA3OtPQFccw9CKCyFGWBPFU
+~~~
+
+Спасибо за поддержку!
