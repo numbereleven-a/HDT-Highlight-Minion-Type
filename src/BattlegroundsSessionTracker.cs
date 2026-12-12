@@ -29,18 +29,15 @@ namespace HDTHighlightMinionType
 			stableMatchId = stableMatchId ?? "";
 			var stableMatchChanged = !string.IsNullOrEmpty(_stableMatchId) && !string.IsNullOrEmpty(stableMatchId)
 				&& !_stableMatchId.Equals(stableMatchId, StringComparison.Ordinal);
-			var stableMatchUnchanged = !string.IsNullOrEmpty(_stableMatchId) && !string.IsNullOrEmpty(stableMatchId)
-				&& _stableMatchId.Equals(stableMatchId, StringComparison.Ordinal);
+			// A temporary menu and a new local GameId can precede the same server handle.
+			var returningWithoutHandle = !_wasActive && _sawMenu && string.IsNullOrEmpty(stableMatchId);
 			var gameIdChanged = _gameId.HasValue && gameId.HasValue && _gameId.Value != gameId.Value;
 			BattlegroundsSessionChange change;
 			if(!_hasSession || stableMatchChanged)
 				change = BattlegroundsSessionChange.Started;
-			else if(gameIdChanged && stableMatchUnchanged)
-				change = BattlegroundsSessionChange.Reconnected;
-			else if(gameIdChanged)
-				change = _sawMenu ? BattlegroundsSessionChange.Started : BattlegroundsSessionChange.Reconnected;
-			else if(!_wasActive && _sawMenu && string.IsNullOrEmpty(stableMatchId))
-				change = BattlegroundsSessionChange.Started;
+			else if(gameIdChanged || returningWithoutHandle)
+				change = _sawMenu && string.IsNullOrEmpty(_stableMatchId)
+					? BattlegroundsSessionChange.Started : BattlegroundsSessionChange.Reconnected;
 			else
 				change = BattlegroundsSessionChange.None;
 

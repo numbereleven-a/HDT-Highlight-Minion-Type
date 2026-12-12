@@ -170,7 +170,10 @@ namespace HDTHighlightMinionType
 		{
 			var now = DateTime.UtcNow;
 			_effectsEnabled = visible && effectsEnabled;
+			var showingPanel = visible && _panel.Visibility == Visibility.Collapsed;
 			_panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+			if(showingPanel)
+				_panel.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ClampPosition()));
 			_buttons.IsEnabled = visible;
 			_buttons.Opacity = 1.0;
 			_buttons.ToolTip = null;
@@ -341,7 +344,7 @@ namespace HDTHighlightMinionType
 					{
 						UpdateCardEffectAppearance(visual, kind, glowColor);
 					}
-					if(kind != wanted && !_settings.SmoothHighlight)
+					if(target == 0 && !_settings.SmoothHighlight)
 					{
 						RemoveCardEffect(key);
 						continue;
@@ -349,10 +352,9 @@ namespace HDTHighlightMinionType
 					// Compare the target rather than the animated value so updates don't restart fades.
 					if(visual.Tag is double previousTarget && previousTarget == target && (_settings.SmoothHighlight || !visual.HasAnimatedProperties)) continue;
 					visual.Tag = target;
-					var removing = kind != wanted;
 					HighlightTransition.SetOpacity(visual, target, _settings, () =>
 					{
-						if(removing && _cardEffects.TryGetValue(key, out var currentVisual) &&
+						if(target == 0 && _cardEffects.TryGetValue(key, out var currentVisual) &&
 							ReferenceEquals(currentVisual, visual) && Equals(visual.Tag, target))
 						{
 							RemoveCardEffect(key);

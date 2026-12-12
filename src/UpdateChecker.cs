@@ -19,7 +19,8 @@ namespace HDTHighlightMinionType
 	{
 		private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(12);
 		private const string ApiUrl = "https://api.github.com/repos/numbereleven-a/HDT-Highlight-Minion-Type/releases/latest";
-		public const string ReleasesUrl = "https://github.com/numbereleven-a/HDT-Highlight-Minion-Type/releases";
+		public const string RepositoryUrl = "https://github.com/numbereleven-a/HDT-Highlight-Minion-Type";
+		public const string ReleasesUrl = RepositoryUrl + "/releases";
 
 		public static async Task<UpdateResult> CheckAsync(string current)
 		{

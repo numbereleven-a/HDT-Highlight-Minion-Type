@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace HDTHighlightMinionType
@@ -78,7 +79,11 @@ namespace HDTHighlightMinionType
 			content.Children.Add(Labeled("Highlight style", style));
 
 			_colorText.Text = _settings.GlowColor;
-			_colorText.LostFocus += (_, __) => ApplyTypedColor();
+			var donate = CreateDonateButton();
+			_colorText.LostKeyboardFocus += (_, e) =>
+			{
+				if(e.NewFocus != donate && _colorText.Text != _settings.GlowColor) ApplyTypedColor();
+			};
 			_colorText.KeyDown += (_, e) =>
 			{
 				if(e.Key != Key.Enter) return;
@@ -146,15 +151,7 @@ namespace HDTHighlightMinionType
 					if(result.IsNewer)
 					{
 						var open = System.Windows.MessageBox.Show(result.Message + "\n\nOpen the Releases page?", "Update available", MessageBoxButton.YesNo, MessageBoxImage.Information);
-						if(open == MessageBoxResult.Yes)
-						{
-							try { Process.Start(new ProcessStartInfo(UpdateChecker.ReleasesUrl) { UseShellExecute = true }); }
-							catch(Exception ex)
-							{
-								Diagnostics.Warn("Could not open the Releases page: " + ex.Message);
-								System.Windows.MessageBox.Show("Could not open the Releases page.\n\n" + ex.Message, "Update check", MessageBoxButton.OK, MessageBoxImage.Warning);
-							}
-						}
+						if(open == MessageBoxResult.Yes) OpenPage(UpdateChecker.ReleasesUrl);
 					}
 				}
 				catch(Exception ex)
@@ -173,7 +170,12 @@ namespace HDTHighlightMinionType
 			var footer = new Grid { Margin = new Thickness(0, 8, 0, 0) };
 			footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 			footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-			footer.Children.Add(versionRow); Grid.SetColumn(close, 1); footer.Children.Add(close);
+			footer.Children.Add(versionRow);
+			var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+			buttons.Children.Add(donate);
+			buttons.Children.Add(close);
+			Grid.SetColumn(buttons, 1);
+			footer.Children.Add(buttons);
 
 			var root = new Grid { Margin = new Thickness(14) };
 			root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -184,6 +186,45 @@ namespace HDTHighlightMinionType
 			Grid.SetRow(_updateStatus, 1); root.Children.Add(_updateStatus);
 			Grid.SetRow(footer, 2); root.Children.Add(footer);
 			return root;
+		}
+
+		private System.Windows.Controls.Button CreateDonateButton()
+		{
+			var donateLabel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+			using (var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("Coffee.png")!)
+			{
+				var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+				// Clip the original screenshot to the cup and saucer.
+				var cup = new System.Windows.Controls.Image
+				{
+					Source = new CroppedBitmap(bitmap, new Int32Rect(20, 13, 28, 26)),
+					Width = 28, Height = 26,
+					Clip = Geometry.Parse("M7,4 Q7,-2 11,1 Q13,-1 15,1 Q19,-1 21,3 L24,5 C29,6 28,11 25,13 C34,26 -5,30 1,15 L4,12 L4,7 Q4,5 7,4 Z")
+				};
+				RenderOptions.SetBitmapScalingMode(cup, BitmapScalingMode.HighQuality);
+				donateLabel.Children.Add(new Viewbox { Child = cup, Height = 20, Margin = new Thickness(0, 0, 6, 0) });
+			}
+			donateLabel.Children.Add(new TextBlock { Text = "Donate", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+			var about = new System.Windows.Controls.Button
+			{
+				Content = donateLabel,
+				Padding = new Thickness(5, 0, 5, 0),
+				VerticalContentAlignment = VerticalAlignment.Center,
+				MinWidth = 112,
+				Height = 28,
+				Margin = new Thickness(0, 0, 16, 0)
+			};
+			about.Click += (sender, args) => new AboutWindow(this).ShowDialog();
+			return about;
+		}
+
+		internal static void OpenPage(string url)
+		{
+			try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+			catch(Exception ex)
+			{
+				System.Windows.MessageBox.Show("Could not open the page.\n\n" + ex.Message, "Highlight Minion Type", MessageBoxButton.OK, MessageBoxImage.Warning);
+			}
 		}
 
 		private FrameworkElement SliderRow(string label, double min, double max, double value, TextBlock valueText, Action<double> setter, int step = 0)

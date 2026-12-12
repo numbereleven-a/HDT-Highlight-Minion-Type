@@ -8,8 +8,7 @@ namespace HDTHighlightMinionType
 	public sealed class PluginSettings
 	{
 		private const int CurrentSettingsVersion = 1800;
-		[XmlIgnore]
-		private bool IsFutureVersion { get; set; }
+		private bool _saveBlocked;
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 80;
 		public double Top { get; set; } = 80;
@@ -56,22 +55,27 @@ namespace HDTHighlightMinionType
 
 		internal static PluginSettings LoadFrom(string path)
 		{
-			if(!File.Exists(path)) return new PluginSettings();
 			try
 			{
 				PluginSettings value;
 				using(var stream = File.OpenRead(path))
 					value = (PluginSettings?)new XmlSerializer(typeof(PluginSettings)).Deserialize(stream) ?? new PluginSettings();
-				value.IsFutureVersion = value.SettingsVersion > CurrentSettingsVersion;
+				if(value.SettingsVersion > CurrentSettingsVersion)
+				{
+					value._saveBlocked = true;
+					Diagnostics.Warn("Settings were created by a newer plugin version and will not be overwritten.");
+				}
 				var migrated = value.Migrate();
 				value.Normalize();
 				if(migrated) value.SaveTo(path);
 				return value;
 			}
+			catch(FileNotFoundException) { return new PluginSettings(); }
+			catch(DirectoryNotFoundException) { return new PluginSettings(); }
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Could not load settings: " + ex.Message);
-				return new PluginSettings();
+				Diagnostics.Warn("Could not load settings; saving disabled until reload: " + ex.Message);
+				return new PluginSettings { _saveBlocked = true };
 			}
 		}
 
@@ -79,12 +83,8 @@ namespace HDTHighlightMinionType
 
 		internal void SaveTo(string path)
 		{
+			if(_saveBlocked) return;
 			Normalize();
-			if(IsFutureVersion)
-			{
-				Diagnostics.WarnOnce("future-settings-save", "Settings were created by a newer plugin version and will not be overwritten.");
-				return;
-			}
 			SettingsVersion = CurrentSettingsVersion;
 			try
 			{

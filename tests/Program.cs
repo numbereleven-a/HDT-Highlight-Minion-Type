@@ -32,6 +32,7 @@ internal static class Program
 		CombatPhaseSurvivesReconnectReplay();
 		NewGameAfterMenuDoesNotUseReconnectPhase();
 		AtomicWritePreservesExistingFileOnFailure();
+		LockedSettingsSurviveReload();
 		SettingsMigrationEnablesSpellIgnoring();
 		CurrentSettingsPreserveSpellIgnoringChoice();
 		VisibleShopSourceSurvivesReconnectReset();
@@ -219,6 +220,21 @@ internal static class Program
 		});
 	}
 
+	private static void LockedSettingsSurviveReload()
+	{
+		WithTemporaryDirectory(directory =>
+		{
+			var path = Path.Combine(directory, "settings.xml");
+			new PluginSettings { Left = 640, SmoothHighlight = false }.SaveTo(path);
+			PluginSettings fallback;
+			using(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+				fallback = PluginSettings.LoadFrom(path);
+			fallback.SaveTo(path);
+			var loaded = PluginSettings.LoadFrom(path);
+			Check(loaded.Left == 640 && !loaded.SmoothHighlight, nameof(LockedSettingsSurviveReload));
+		});
+	}
+
 	private static void SettingsMigrationEnablesSpellIgnoring()
 	{
 		WithTemporaryDirectory(directory =>
@@ -371,10 +387,18 @@ internal static class Program
 		Check(sut.Update(true, false, "match-1", Guid.NewGuid()) == BattlegroundsSessionChange.Started,
 			nameof(DelayedGameHandleDoesNotEmitSecondStart), "first match starts");
 		sut.Update(false, true, "match-1", null);
-		Check(sut.Update(true, false, "", match2GameId) == BattlegroundsSessionChange.Started,
-			nameof(DelayedGameHandleDoesNotEmitSecondStart), "new match after menu starts even before handle arrives");
+		var reconnectId = Guid.NewGuid();
+		Check(sut.Update(true, false, "", reconnectId) == BattlegroundsSessionChange.Reconnected,
+			nameof(DelayedGameHandleDoesNotEmitSecondStart), "a missing handle after menu must not reset selection");
+		Check(sut.Update(true, false, "match-1", reconnectId) == BattlegroundsSessionChange.None,
+			nameof(DelayedGameHandleDoesNotEmitSecondStart), "the same handle confirms the reconnect");
+		sut.Update(false, true, "match-1", null);
+		Check(sut.Update(true, false, "", match2GameId) != BattlegroundsSessionChange.Started,
+			nameof(DelayedGameHandleDoesNotEmitSecondStart), "wait for the server handle");
+		Check(sut.Update(true, false, "match-2", match2GameId) == BattlegroundsSessionChange.Started,
+			nameof(DelayedGameHandleDoesNotEmitSecondStart), "a different handle must reset selection");
 		Check(sut.Update(true, false, "match-2", match2GameId) == BattlegroundsSessionChange.None,
-			nameof(DelayedGameHandleDoesNotEmitSecondStart), "arriving handle for the already-started match must not emit Started twice");
+			nameof(DelayedGameHandleDoesNotEmitSecondStart), "only reset once");
 	}
 
 	private static void DelayedGameIdDoesNotEmitFalseReconnect()
