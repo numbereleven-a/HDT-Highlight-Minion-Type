@@ -504,6 +504,13 @@ internal static class Program
 		Check(cardColor.A == 255, nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "base card preview must remain opaque at 0% dim");
 		Check(dimColor.A == 0, nameof(SettingsPreviewKeepsOpaqueCardUnderZeroDim), "dim overlay must be transparent at 0% dim");
 
+		var lineWindow = new SettingsWindow(new PluginSettings { HighlightStyle = HighlightStyle.BottomLine }, () => { }, () => { }, () => { });
+		var line = (Border)typeof(SettingsWindow).GetField("_previewLine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(lineWindow)!;
+		var card = (Border)((Canvas)line.Parent).Children[0];
+		Check(line.Opacity > 0 && Canvas.GetTop(line) > card.Height && Math.Abs(Canvas.GetLeft(line) * 2 + line.Width - card.Width) < 0.001,
+			"Bottom line", "the marker must be centered below the card without overlapping it");
+		lineWindow.Close();
+
 		var dimOnlyWindow = new SettingsWindow(new PluginSettings { HighlightStyle = HighlightStyle.DimOthers }, () => { }, () => { }, () => { });
 		var previewMatch = (Border)typeof(SettingsWindow).GetField("_previewMatch", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dimOnlyWindow)!;
 		Check(((SolidColorBrush)previewMatch.BorderBrush).Color.A == 255,

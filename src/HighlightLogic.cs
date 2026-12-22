@@ -4,14 +4,16 @@ namespace HDTHighlightMinionType
 	{
 		GlowBorder,
 		DimOthers,
-		Combo
+		Combo,
+		BottomLine
 	}
 
 	internal enum HighlightEffect
 	{
 		None,
 		Glow,
-		Dim
+		Dim,
+		BottomLine
 	}
 
 	internal static class HighlightLogic
@@ -22,6 +24,7 @@ namespace HDTHighlightMinionType
 			var supportsDim = style == HighlightStyle.DimOthers || style == HighlightStyle.Combo;
 			if(!isMinion)
 				return isSpell && ignoreSpells ? HighlightEffect.None : supportsDim ? HighlightEffect.Dim : HighlightEffect.None;
+			if(matches && style == HighlightStyle.BottomLine) return HighlightEffect.BottomLine;
 			if(matches && supportsGlow) return HighlightEffect.Glow;
 			if(!matches && supportsDim) return HighlightEffect.Dim;
 			return HighlightEffect.None;

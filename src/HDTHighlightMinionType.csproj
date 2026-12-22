@@ -5,10 +5,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>HighlightMinionType</AssemblyName>
     <RootNamespace>HDTHighlightMinionType</RootNamespace>
-    <Version>1.8</Version>
-    <AssemblyVersion>1.8.0.0</AssemblyVersion>
-    <FileVersion>1.8.0.0</FileVersion>
-    <InformationalVersion>1.8</InformationalVersion>
+    <Version>1.9.1</Version>
+    <AssemblyVersion>1.9.1.0</AssemblyVersion>
+    <FileVersion>1.9.1.0</FileVersion>
+    <InformationalVersion>1.9.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <PlatformTarget>x64</PlatformTarget>
     <Platforms>x64</Platforms>
@@ -30,6 +30,7 @@
     <HearthMirrorReferencePath Condition=" '$(HDT_PATH)' == '' ">$(LOCALAPPDATA)\HearthstoneDeckTracker\HearthMirror.dll</HearthMirrorReferencePath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Images\*.jpg" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Images\*.png" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="HearthstoneDeckTracker">
       <HintPath>$(HdtReferencePath)</HintPath>

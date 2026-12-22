@@ -34,7 +34,7 @@ The plugin helps you quickly find matching minions without highlighting your han
 * Includes types with left-click and excludes them with right-click
 * Supports multiple simultaneous selections
 * Handles dual-type, All-type and typeless minions
-* Provides Glow/Border, Dim others and Combo highlight styles
+* Provides Glow/Border, Dim others, Combo and Bottom line styles
 * Includes separate opacity controls for the border, highlight and dimming
 * Provides smooth highlight transitions with configurable duration (enabled by default)
 * Shows a live preview of the selected highlight style

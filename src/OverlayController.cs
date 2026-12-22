@@ -25,7 +25,7 @@ namespace HDTHighlightMinionType
 		private readonly SelectionLogic _selection;
 		private readonly Canvas _effects = new Canvas { IsHitTestVisible = false };
 		private readonly Dictionary<(int Slot, int? Entity, string Card, (int X, int Y, int Width, int Height) Region, HighlightEffect Effect), Border> _cardEffects = new();
-		private static readonly HighlightEffect[] AnimatedEffects = { HighlightEffect.Glow, HighlightEffect.Dim };
+		private static readonly HighlightEffect[] AnimatedEffects = { HighlightEffect.Glow, HighlightEffect.Dim, HighlightEffect.BottomLine };
 		private readonly HoverSuppressionTracker _hoverSuppression = new HoverSuppressionTracker();
 		private readonly Border _panel;
 		private readonly Border _dragHandle;
@@ -336,7 +336,12 @@ namespace HDTHighlightMinionType
 					if(!_cardEffects.TryGetValue(key, out var visual))
 					{
 						if(target == 0) continue;
-						visual = kind == HighlightEffect.Glow ? AddGlow(region, glowColor) : AddDim(region);
+						visual = kind switch
+						{
+							HighlightEffect.Glow => AddGlow(region, glowColor),
+							HighlightEffect.BottomLine => AddBottomLine(_effects, region, glowColor),
+							_ => AddDim(region)
+						};
 						visual.Opacity = 0;
 						_cardEffects.Add(key, visual);
 					}
@@ -424,6 +429,23 @@ namespace HDTHighlightMinionType
 			return border;
 		}
 
+		internal static Border AddBottomLine(Canvas canvas, Rect rect, Color color)
+		{
+			var thickness = Math.Max(3, rect.Width * 0.055);
+			var line = new Border
+			{
+				Width = rect.Width * 0.8,
+				Height = thickness,
+				CornerRadius = new CornerRadius(thickness / 2),
+				Background = CreateBrush(color),
+				IsHitTestVisible = false
+			};
+			Canvas.SetLeft(line, rect.X + (rect.Width - line.Width) / 2);
+			Canvas.SetTop(line, rect.Bottom + thickness);
+			canvas.Children.Add(line);
+			return line;
+		}
+
 		private Border AddDim(Rect rect)
 		{
 			var dim = new Border
@@ -458,7 +480,9 @@ namespace HDTHighlightMinionType
 
 		private void UpdateCardEffectAppearance(Border visual, HighlightEffect kind, Color glowColor)
 		{
-			if(kind == HighlightEffect.Glow)
+			if(kind == HighlightEffect.BottomLine)
+				visual.Background = CreateBrush(glowColor);
+			else if(kind == HighlightEffect.Glow)
 			{
 				visual.BorderBrush = CreateBrush(glowColor);
 				visual.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = glowColor, BlurRadius = 14, ShadowDepth = 0, Opacity = 0.8 };
